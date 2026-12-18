@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gilded Tide — A Duel of Cards</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚓</text></svg>">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #2b4a5e 0%, #12242f 45%, #08141c 100%);
+    color: #f3e9d2; overflow: hidden; user-select: none;
+  }
+  #app { height: 100vh; display: flex; flex-direction: column; padding: 6px 18px 6px; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h1.logo { font-size: 26px; letter-spacing: 4px; color: #e8c476; text-shadow: 0 2px 10px rgba(0,0,0,.6); font-variant: small-caps; }
+  h1.logo span { color: #7fd4c1; }
+  .hud { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+  .pill { background: rgba(0,0,0,.45); border: 1px solid rgba(232,196,118,.5); border-radius: 999px; padding: 5px 14px; }
+  .pill b { color: #e8c476; }
+  button {
+    font-family: inherit; cursor: pointer; border-radius: 10px; border: 1px solid #e8c476;
+    background: linear-gradient(180deg, #8a5a1e, #6b4213); color: #fff3d6; padding: 8px 18px;
+    font-size: 15px; letter-spacing: 1px; box-shadow: 0 3px 10px rgba(0,0,0,.5);
+  }
+  button:hover:not(:disabled) { filter: brightness(1.2); }
+  button:disabled { opacity: .45; cursor: default; }
+  .row-label { font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: #b9d6cf; margin: 4px 2px 2px; display:flex; justify-content:space-between;}
+  .hand, .lane { display: flex; gap: 12px; justify-content: center; align-items: flex-start; min-height: 96px; }
+  .lane { min-height: 132px; padding: 8px; border-radius: 16px;
+    background: linear-gradient(180deg, rgba(127,212,193,.10), rgba(0,0,0,.25));
+    border: 1px dashed rgba(127,212,193,.35); }
+  .lane.enemy { background: linear-gradient(180deg, rgba(0,0,0,.25), rgba(214,120,90,.10)); border-color: rgba(214,120,90,.4); }
+  .card {
+    width: 100px; height: 118px; border-radius: 12px; position: relative; flex: 0 0 auto;
+    padding: 8px; color: #241a08; box-shadow: 0 8px 18px rgba(0,0,0,.55);
+    border: 2px solid rgba(0,0,0,.35); transition: transform .15s, box-shadow .15s;
+    display: flex; flex-direction: column;
+  }
+  .hand .card { height: 122px; }
+  .card.playable { cursor: pointer; outline: 2px solid #ffe9a8; outline-offset: 2px; }
+  .card.playable:hover, .card.selected { transform: translateY(-14px) scale(1.06); z-index: 3; box-shadow: 0 16px 30px rgba(0,0,0,.7); }
+  .card.unaffordable { filter: grayscale(.65) brightness(.75); }
+  .card.attacker { cursor: pointer; outline: 2px solid #ff9d7a; outline-offset: 2px; }
+  .card.attacker:hover { transform: translateY(-6px); }
+  .card.spent { filter: grayscale(.8) brightness(.7); }
+  .card.ember { background: linear-gradient(160deg, #ffd9a0, #e07b39 60%, #a63d1c); }
+  .card.tide  { background: linear-gradient(160deg, #c9f2e4, #3fa7a0 60%, #1d5f73); }
+  .card.thorn { background: linear-gradient(160deg, #e6f5b8, #7fae4c 60%, #3f6b2a); }
+  .card.star  { background: linear-gradient(160deg, #efe3ff, #9a7fd4 60%, #54418f); color:#1c1233; }
+  .card .cost {
+    position: absolute; top: -8px; left: -8px; width: 30px; height: 30px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff6cf, #e8c476 60%, #9a742a);
+    border: 2px solid #5c430f; display: grid; place-items: center; font-weight: bold; font-size: 16px;
+  }
+  .card .name { font-size: 12.5px; font-weight: bold; text-align: center; line-height: 1.1; min-height: 26px; padding: 0 6px; }
+  .card .art { font-size: 24px; text-align: center; line-height: 1.15; text-shadow: 0 2px 4px rgba(0,0,0,.35); }
+  .card .kind { font-size: 10px; letter-spacing: 2px; text-align: center; text-transform: uppercase; opacity: .85; }
+  .card .text { font-size: 9.5px; padding-bottom:20px; text-align: center; line-height: 1.25; margin-top: 3px; flex: 1; }
+  .card .stats { position:absolute; left:8px; right:8px; bottom:5px; display: flex; justify-content: space-between; font-weight: bold; font-size: 17px; }
+  .card .atk::before { content: '⚔ '; font-size: 13px; }
+  .card .hp::after { content: ' ♥'; font-size: 13px; color: #7d1420; }
+  .card .hp.hurt { color: #8f1020; }
+  .card.back {
+    background: repeating-linear-gradient(45deg, #17384a 0 10px, #1f4a61 10px 20px);
+    border: 2px solid #e8c476; color: #e8c476; display: grid; place-items: center;
+    font-size: 34px; width: 62px; height: 84px;
+  }
+  .enemy-hand { min-height: 86px; }
+  .enemy-hand .card.back { margin-left: -26px; }
+  .enemy-hand .card.back:first-child { margin-left: 0; }
+  #midbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 4px; }
+  #banner {
+    flex: 1; text-align: center; font-size: 19px; letter-spacing: 1px; color: #ffe9a8;
+    background: rgba(0,0,0,.4); border: 1px solid rgba(232,196,118,.45); border-radius: 12px; padding: 8px 12px;
+    min-height: 44px; display: grid; place-items: center;
+  }
+  .hero { text-align: center; min-width: 118px; }
+  .hero .face { font-size: 26px; }
+  .hero .who { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #b9d6cf; }
+  .hero .life { font-size: 24px; font-weight: bold; color: #ffb3a0; }
+  .hero.targetable { cursor: pointer; outline: 2px solid #ff9d7a; border-radius: 12px; }
+  #log { font-size: 12.5px; color: #cfe3dc; text-align: center; height: 18px; margin-top: 2px; font-style: italic; }
+  .overlay {
+    position: fixed; inset: 0; display: grid; place-items: center; z-index: 10;
+    background: radial-gradient(900px 600px at 50% 35%, rgba(43,74,94,.88), rgba(4,10,15,.96));
+  }
+  .panel { text-align: center; max-width: 760px; padding: 30px 44px; }
+  .panel h2 { font-size: 64px; letter-spacing: 6px; color: #e8c476; font-variant: small-caps; text-shadow: 0 4px 24px rgba(0,0,0,.8); }
+  .panel h2 span { color: #7fd4c1; }
+  .panel .sub { font-size: 19px; color: #d9e9e2; margin: 10px 0 18px; line-height: 1.5; }
+  .panel .rules { display: flex; gap: 14px; justify-content: center; margin: 18px 0 24px; }
+  .rule { background: rgba(0,0,0,.45); border: 1px solid rgba(232,196,118,.5); border-radius: 14px; padding: 14px; width: 210px; font-size: 14px; line-height: 1.45; }
+  .rule b { color: #e8c476; display: block; font-size: 16px; margin-bottom: 5px; }
+  .panel button { font-size: 20px; padding: 13px 42px; }
+  .hidden { display: none !important; }
+  .float-dmg { position: fixed; font-size: 30px; font-weight: bold; color: #ff8a70; text-shadow: 0 2px 6px #000; z-index: 9; pointer-events: none; animation: rise 1s forwards; }
+  @keyframes rise { to { transform: translateY(-46px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 class="logo">Gilded <span>Tide</span></h1>
+    <div class="hud">
+      <div class="pill">Round <b id="round">1</b></div>
+      <div class="pill">Your deck <b id="deckCount">20</b></div>
+      <div class="pill">Enemy deck <b id="enemyDeckCount">20</b></div>
+      <button id="restartBtn" title="Restart (R)">↻ Restart</button>
+    </div>
+  </header>
+
+  <div class="row-label"><span>Captain Sable's hand</span><span id="enemyEnergy"></span></div>
+  <div class="hand enemy-hand" id="enemyHand"></div>
+  <div class="lane enemy" id="enemyLane"></div>
+
+  <div id="midbar">
+    <div class="hero" id="enemyHero">
+      <div class="face">🦑</div><div class="who">Captain Sable</div>
+      <div class="life">♥ <span id="enemyLife">20</span></div>
+    </div>
+    <div id="banner">Welcome to the Gilded Tide.</div>
+    <div class="hero" id="playerHero">
+      <div class="face">🧭</div><div class="who">You, the Cartographer</div>
+      <div class="life">♥ <span id="playerLife">20</span></div>
+    </div>
+  </div>
+
+  <div class="lane" id="playerLane"></div>
+  <div class="row-label"><span>Your hand — click a glowing card to play it</span><span id="energy"></span></div>
+  <div class="hand" id="playerHand"></div>
+  <div style="display:flex;justify-content:center;gap:12px;margin-top:6px">
+    <button id="endTurnBtn">End Turn ⏎</button>
+  </div>
+  <div id="log"></div>
+</div>
+
+<div class="overlay" id="titleScreen">
+  <div class="panel">
+    <h2>Gilded <span>Tide</span></h2>
+    <p class="sub">A duel of cards against Captain Sable, keeper of the drowned chart-room.<br>
+    Spend tide-energy, summon your crew, and sink her life total from 20 to 0 before she sinks yours.</p>
+    <div class="rules">
+      <div class="rule"><b>① Play cards</b>Each round your energy refills and grows. Click a glowing card in your hand to play it.</div>
+      <div class="rule"><b>② Attack</b>Creatures can attack from the round after they arrive. Click one, then click an enemy creature — or Captain Sable herself.</div>
+      <div class="rule"><b>③ Guard &amp; tricks</b>🛡 Guard creatures must be attacked first. Spell cards strike, heal, or draw the moment they are played.</div>
+    </div>
+    <button id="startBtn">⚓ Begin the Duel</button>
+    <p class="sub" style="font-size:14px;margin-top:14px">Mouse or keys 1–7 to play · E ends your turn · R restarts</p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <div class="panel">
+    <h2 id="endTitle">Victory</h2>
+    <p class="sub" id="endText"></p>
+    <div class="rules">
+      <div class="rule"><b>Rounds</b><span id="endRounds"></span></div>
+      <div class="rule"><b>Your life left</b><span id="endLife"></span></div>
+      <div class="rule"><b>Cards played</b><span id="endPlayed"></span></div>
+    </div>
+    <button id="againBtn">↻ Sail Again</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ---------- deterministic RNG (seeded for screenshots / replay) ----------
+function hashSeed(s){let h=2166136261;for(const c of String(s)){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0}
+let rngState = hashSeed(new URLSearchParams(location.search).get('seed') || 'gilded-tide');
+function rnd(){ rngState|=0; rngState=rngState+0x6D2B79F5|0; let t=Math.imul(rngState^rngState>>>15,1|rngState); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(rnd()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+// ---------- card pool: original names, art glyphs, effects ----------
+const POOL = [
+  // cost, name, element, art, atk, hp, text, keyword
+  [1,'Lantern Crab','ember','🦀',2,1,'A light for dark water.',''],
+  [1,'Tide Sprite','tide','🧚',1,2,'Draw a card when played.','draw'],
+  [2,'Chart-Room Rat','thorn','🐀',2,3,'Knows every hidden shelf.',''],
+  [2,'Ember Gull','ember','🕊️',3,2,'Screeches at dawn.',''],
+  [2,'Kelp Warden','thorn','🌿',1,5,'🛡 Guard.','guard'],
+  [3,'Brass Diver','tide','🤿',3,4,'Walks the harbour floor.',''],
+  [3,'Storm Kite','star','🪁',4,3,'Rides the first gust.',''],
+  [3,'Cinder Fox','ember','🦊',4,2,'Leaves sparks, not tracks.',''],
+  [4,'Harbour Golem','star','🗿',3,7,'🛡 Guard.','guard'],
+  [4,'Reef Serpent','tide','🐍',5,4,'Coils around the mast.',''],
+  [5,'Aurora Stag','star','🦌',5,6,'Heal 3 when played.','heal'],
+  [5,'Magma Tortoise','ember','🐢',4,8,'Slow, and entirely unbothered.',''],
+  [6,'The Drowned Bell','tide','🔔',6,7,'It tolls for someone.',''],
+  [7,'Gilded Leviathan','star','🐋',8,8,'The tide itself, gilded.',''],
+];
+const SPELLS = [
+  [2,'Sudden Squall','tide','🌊','Deal 3 damage to Captain Sable.','burn3'],
+  [3,'Mending Chart','thorn','🗺️','Heal 5 life.','heal5'],
+  [1,'Second Wind','star','🍃','Draw 2 cards.','draw2'],
+  [4,'Falling Star','star','☄️','Deal 5 damage to Captain Sable.','burn5'],
+];
+let uid = 1;
+function makeCard(def, spell){
+  if (spell) return { id: uid++, spell:true, cost:def[0], name:def[1], el:def[2], art:def[3], text:def[4], effect:def[5] };
+  return { id: uid++, spell:false, cost:def[0], name:def[1], el:def[2], art:def[3], atk:def[4], hp:def[5], maxHp:def[5], text:def[6], kw:def[7], ready:false, attacked:false };
+}
+function buildDeck(){
+  const deck = [];
+  for (const def of POOL) { deck.push(makeCard(def)); deck.push(makeCard(def)); }
+  for (const def of SPELLS) deck.push(makeCard(def, true));
+  return shuffle(deck); // 32 cards
+}
+
+// ---------- state ----------
+const S = {};
+function newGame(){
+  uid = 1;
+  Object.assign(S, {
+    round:1, over:false, busy:false, selected:null, played:0,
+    player:{ life:20, energy:1, maxEnergy:1, hand:[], lane:[], deck:buildDeck() },
+    enemy:{ life:20, energy:1, maxEnergy:1, hand:[], lane:[], deck:buildDeck() },
+  });
+  for (let i=0;i<4;i++){ draw(S.player); draw(S.enemy); }
+  draw(S.player);
+  log('Captain Sable shuffles her charts. Your move, Cartographer.');
+}
+function draw(side){ if (side.deck.length && side.hand.length < 7) side.hand.push(side.deck.pop()); }
+function log(msg){ document.getElementById('log').textContent = msg; }
+function banner(msg){ document.getElementById('banner').textContent = msg; }
+
+// ---------- audio: tiny WebAudio blips, no assets ----------
+let AC = null;
+function beep(freq, dur=0.12, type='sine', gain=0.05){
+  try {
+    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
+    o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + dur);
+  } catch(e) {}
+}
+
+// ---------- rendering ----------
+const $ = id => document.getElementById(id);
+function cardEl(c, opts={}){
+  const d = document.createElement('div');
+  d.className = 'card ' + c.el + (opts.cls ? ' ' + opts.cls : '');
+  d.dataset.id = c.id;
+  d.innerHTML = `<div class="cost">${c.cost}</div>
+    <div class="name">${c.name}</div>
+    <div class="art">${c.art}</div>
+    <div class="kind">${c.spell ? '✦ Spell' : c.el + ' creature'}</div>
+    <div class="text">${c.text}</div>` +
+    (c.spell ? '' : `<div class="stats"><span class="atk">${c.atk}</span><span class="hp${c.hp<c.maxHp?' hurt':''}">${c.hp}</span></div>`);
+  if (opts.onclick) d.onclick = opts.onclick;
+  return d;
+}
+function render(){
+  $('round').textContent = S.round;
+  $('deckCount').textContent = S.player.deck.length;
+  $('enemyDeckCount').textContent = S.enemy.deck.length;
+  $('playerLife').textContent = Math.max(0, S.player.life);
+  $('enemyLife').textContent = Math.max(0, S.enemy.life);
+  $('energy').textContent = '⚡ Energy ' + S.player.energy + ' / ' + S.player.maxEnergy;
+  $('enemyEnergy').textContent = '⚡ ' + S.enemy.energy + ' / ' + S.enemy.maxEnergy;
+  $('endTurnBtn').disabled = S.busy || S.over;
+
+  const eh = $('enemyHand'); eh.innerHTML = '';
+  for (const c of S.enemy.hand) { const b = document.createElement('div'); b.className='card back'; b.textContent='⚓'; eh.appendChild(b); }
+
+  const el = $('enemyLane'); el.innerHTML = '';
+  for (const c of S.enemy.lane) el.appendChild(cardEl(c, {
+    cls: S.selected ? 'attacker' : '',
+    onclick: S.selected ? () => attackCreature(c) : null,
+  }));
+  if (!S.enemy.lane.length) el.innerHTML = '<div style="align-self:center;color:#9fb8b0;font-style:italic">— empty waters —</div>';
+
+  const pl = $('playerLane'); pl.innerHTML = '';
+  for (const c of S.player.lane) {
+    const canAttack = !S.busy && !S.over && c.ready && !c.attacked;
+    pl.appendChild(cardEl(c, {
+      cls: (canAttack ? 'attacker ' : '') + (c.attacked || !c.ready ? 'spent ' : '') + (S.selected === c.id ? 'selected' : ''),
+      onclick: canAttack ? () => { S.selected = S.selected === c.id ? null : c.id; beep(520); render(); } : null,
+    }));
+  }
+  if (!S.player.lane.length) pl.innerHTML = '<div style="align-self:center;color:#9fb8b0;font-style:italic">Play a creature card to fill your lane.</div>';
+
+  const ph = $('playerHand'); ph.innerHTML = '';
+  S.player.hand.forEach((c, i) => {
+    const afford = c.cost <= S.player.energy && !S.busy && !S.over;
+    ph.appendChild(cardEl(c, {
+      cls: afford ? 'playable' : 'unaffordable',
+      onclick: afford ? () => playCard(i) : null,
+    }));
+  });
+
+  $('enemyHero').classList.toggle('targetable', !!S.selected);
+  if (!S.over && !S.busy) {
+    banner(S.selected ? 'Choose a target: an enemy creature, or Captain Sable herself.'
+      : 'Your turn — play cards, attack with ready creatures, then End Turn.');
+  }
+}
+$('enemyHero').onclick = () => { if (S.selected) attackHero(); };
+
+// ---------- player actions ----------
+function playCard(i){
+  const c = S.player.hand[i];
+  if (!c || c.cost > S.player.energy || S.busy || S.over) return;
+  S.player.energy -= c.cost;
+  S.player.hand.splice(i, 1);
+  S.played++;
+  if (c.spell) { castSpell(c, S.player, S.enemy, 'You'); }
+  else {
+    c.ready = false; c.attacked = false;
+    S.player.lane.push(c);
+    if (c.kw === 'draw') draw(S.player);
+    if (c.kw === 'heal') S.player.life = Math.min(30, S.player.life + 3);
+    log('You summon ' + c.name + '. It can attack next round.');
+    beep(392, .15, 'triangle');
+  }
+  render(); checkEnd();
+}
+function castSpell(c, me, foe, who){
+  if (c.effect === 'burn3') foe.life -= 3;
+  if (c.effect === 'burn5') foe.life -= 5;
+  if (c.effect === 'heal5') me.life = Math.min(30, me.life + 5);
+  if (c.effect === 'draw2') { draw(me); draw(me); }
+  log(who + ' cast ' + c.name + '.');
+  beep(880, .2, 'sine', .06);
+}
+function floatDmg(text){
+  const d = document.createElement('div'); d.className = 'float-dmg'; d.textContent = text;
+  d.style.left = (innerWidth/2 - 30) + 'px'; d.style.top = '300px';
+  document.body.appendChild(d); setTimeout(() => d.remove(), 1000);
+}
+function attackCreature(target){
+  const atk = S.player.lane.find(c => c.id === S.selected);
+  if (!atk) return;
+  const guards = S.enemy.lane.filter(c => c.kw === 'guard');
+  if (guards.length && target.kw !== 'guard') { log('🛡 A Guard creature blocks the way — attack it first.'); beep(160,.15,'square'); return; }
+  S.selected = null; atk.attacked = true;
+  target.hp -= atk.atk; atk.hp -= target.atk;
+  floatDmg('-' + atk.atk);
+  log(atk.name + ' strikes ' + target.name + ' for ' + atk.atk + '.');
+  beep(220, .15, 'sawtooth', .04);
+  sweep(); render(); checkEnd();
+}
+function attackHero(){
+  const atk = S.player.lane.find(c => c.id === S.selected);
+  if (!atk) return;
+  if (S.enemy.lane.some(c => c.kw === 'guard')) { log('🛡 A Guard creature protects Captain Sable.'); beep(160,.15,'square'); return; }
+  S.selected = null; atk.attacked = true;
+  S.enemy.life -= atk.atk;
+  floatDmg('-' + atk.atk + ' ♥');
+  log(atk.name + ' hits Captain Sable for ' + atk.atk + '!');
+  beep(180, .2, 'sawtooth', .05);
+  render(); checkEnd();
+}
+function sweep(){
+  S.player.lane = S.player.lane.filter(c => c.hp > 0);
+  S.enemy.lane = S.enemy.lane.filter(c => c.hp > 0);
+}
+
+// ---------- enemy AI ----------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function endTurn(){
+  if (S.busy || S.over) return;
+  S.busy = true; S.selected = null; render();
+  banner('Captain Sable takes her turn…');
+  await sleep(650);
+  // enemy plays affordable cards, biggest first; spells when they help
+  let guard = 0;
+  while (guard++ < 8) {
+    const playable = S.enemy.hand.filter(c => c.cost <= S.enemy.energy)
+      .sort((a,b) => (b.cost - a.cost));
+    if (!playable.length) break;
+    const c = playable[0];
+    S.enemy.energy -= c.cost;
+    S.enemy.hand.splice(S.enemy.hand.indexOf(c), 1);
+    if (c.spell) castSpell(c, S.enemy, S.player, 'Captain Sable');
+    else {
+      c.ready = false; c.attacked = false; S.enemy.lane.push(c);
+      if (c.kw === 'draw') draw(S.enemy);
+      if (c.kw === 'heal') S.enemy.life = Math.min(30, S.enemy.life + 3);
+      log('Captain Sable summons ' + c.name + '.');
+    }
+    beep(330, .12, 'triangle');
+    render(); if (checkEnd()) return;
+    await sleep(600);
+  }
+  // enemy attacks: trade into guards / favourable trades, else go face
+  for (const c of [...S.enemy.lane]) {
+    if (!c.ready || c.attacked || S.over) continue;
+    c.attacked = true;
+    const guards = S.player.lane.filter(x => x.kw === 'guard');
+    let target = guards[0] || S.player.lane.find(x => x.hp <= c.atk && x.atk >= 3) || null;
+    if (target) {
+      target.hp -= c.atk; c.hp -= target.atk;
+      log(c.name + ' attacks your ' + target.name + '.');
+    } else {
+      S.player.life -= c.atk;
+      floatDmg('-' + c.atk + ' ♥');
+      log(c.name + ' hits you for ' + c.atk + '!');
+    }
+    beep(200, .15, 'sawtooth', .04);
+    sweep(); render(); if (checkEnd()) return;
+    await sleep(600);
+  }
+  // new round
+  S.round++;
+  for (const side of [S.player, S.enemy]) {
+    side.maxEnergy = Math.min(10, side.maxEnergy + 1);
+    side.energy = side.maxEnergy;
+    for (const c of side.lane) { c.ready = true; c.attacked = false; }
+    draw(side);
+  }
+  S.busy = false;
+  log('Round ' + S.round + '. The tide rises — energy ' + S.player.maxEnergy + '.');
+  render();
+}
+$('endTurnBtn').onclick = endTurn;
+
+function checkEnd(){
+  if (S.over) return true;
+  if (S.enemy.life <= 0 || S.player.life <= 0) {
+    S.over = true; S.busy = false;
+    const won = S.enemy.life <= 0;
+    $('endTitle').textContent = won ? '🏆 Victory!' : '🌊 Defeat';
+    $('endText').textContent = won
+      ? 'Captain Sable strikes her colours and hands over the drowned chart. The Gilded Tide is yours, Cartographer.'
+      : 'Your charts scatter across the harbour. Captain Sable keeps the drowned chart-room — this time.';
+    $('endRounds').textContent = S.round;
+    $('endLife').textContent = Math.max(0, S.player.life) + ' ♥';
+    $('endPlayed').textContent = S.played;
+    $('endScreen').classList.remove('hidden');
+    beep(won ? 784 : 196, .4, 'triangle', .07);
+    render();
+    return true;
+  }
+  return false;
+}
+
+// ---------- controls ----------
+function start(){
+  $('titleScreen').classList.add('hidden');
+  $('endScreen').classList.add('hidden');
+  newGame(); render();
+}
+$('startBtn').onclick = start;
+$('againBtn').onclick = start;
+$('restartBtn').onclick = start;
+addEventListener('keydown', e => {
+  if (e.key >= '1' && e.key <= '7') playCard(Number(e.key) - 1);
+  else if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
+    if (!$('titleScreen').classList.contains('hidden') || !$('endScreen').classList.contains('hidden')) start();
+    else endTurn();
+  }
+  else if (e.key === 'r' || e.key === 'R') start();
+});
+
+// ---------- screenshot staging (?shot=title|play|battle|win|lose) ----------
+const shot = new URLSearchParams(location.search).get('shot');
+newGame();
+if (shot === 'title') { render(); }
+else if (shot === 'play' || shot === 'battle' || shot === 'win' || shot === 'lose') {
+  $('titleScreen').classList.add('hidden');
+  // stage a mid-game table from real card definitions
+  const P = (n) => POOL.find(d => d[1] === n);
+  S.round = 5; S.played = 9;
+  S.player.life = 16; S.enemy.life = 13;
+  S.player.maxEnergy = S.player.energy = 5;
+  S.enemy.maxEnergy = 5; S.enemy.energy = 2;
+  S.player.lane = [makeCard(P('Brass Diver')), makeCard(P('Kelp Warden')), makeCard(P('Cinder Fox'))];
+  S.player.lane[0].ready = true; S.player.lane[1].ready = true; S.player.lane[1].hp = 3;
+  S.enemy.lane = [makeCard(P('Reef Serpent')), makeCard(P('Harbour Golem'))];
+  S.enemy.lane.forEach(c => c.ready = true);
+  S.enemy.lane[0].hp = 2;
+  S.player.hand = [makeCard(P('Storm Kite')), makeCard(SPELLS[0], true), makeCard(P('Aurora Stag')), makeCard(P('Lantern Crab')), makeCard(SPELLS[2], true)];
+  S.enemy.hand = S.enemy.hand.slice(0, 4);
+  log('Round 5. Your Brass Diver and Kelp Warden are ready to attack.');
+  if (shot === 'battle') {
+    // late-game clash: both captains near sinking, lanes crowded and wounded
+    S.round = 9; S.played = 17;
+    S.player.life = 7; S.enemy.life = 5;
+    S.player.maxEnergy = S.player.energy = 8;
+    S.enemy.maxEnergy = 8; S.enemy.energy = 1;
+    S.player.lane.push(makeCard(P('Aurora Stag')));
+    S.player.lane.forEach(c => { c.ready = true; });
+    S.player.lane[2].hp = 1;
+    S.enemy.lane.push(makeCard(P('Storm Kite')));
+    S.enemy.lane.forEach(c => { c.ready = true; });
+    S.enemy.lane[1].hp = 2;
+    log('Round 9. Captain Sable is at 5 life — one good attack ends the duel!');
+  }
+  if (shot === 'win') { S.enemy.life = 0; S.player.life = 9; }
+  if (shot === 'lose') { S.player.life = 0; S.enemy.life = 7; }
+  render();
+  if (shot === 'win' || shot === 'lose') checkEnd();
+} else {
+  render();
+}
+</script>
+</body>
+</html>
